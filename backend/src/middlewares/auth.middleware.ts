@@ -6,6 +6,8 @@ export interface JwtPayload {
   userId: string;
   role: string;
   subscriptionStatus: string;
+  isImpersonated?: boolean;
+  consultantId?: string;
 }
 
 declare global {

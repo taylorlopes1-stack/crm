@@ -1,6 +1,7 @@
 import { prisma } from '../utils/prisma';
 import { AppError } from '../middlewares/errorHandler.middleware';
 import { redisClient } from '../utils/cache';
+import { notificationQueue } from '../jobs/queues';
 
 export class AppointmentService {
   public async createAppointment(userId: string, data: { patientId: string; scheduledAt: string | Date }) {
@@ -78,6 +79,15 @@ export class AppointmentService {
       data: { status: 'NO_SHOW', lastStatusUpdate: new Date() }
     });
 
+    // Automação de Resgate
+    await notificationQueue.add('sendNotification', {
+      userId: appointment.patientId, // Patient ID used for the notification worker logic (which targets patients)
+      message: `Olá ${appointment.patient.name}, notamos que você não pôde comparecer à sua consulta. Vamos reagendar?`
+    }, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 2000 }
+    });
+
     await this.invalidateCache(userId, appointment.patientId);
 
     return updatedAppointment;
@@ -94,6 +104,9 @@ export class AppointmentService {
     if (patientKeys.length > 0) {
       await redisClient.del(...patientKeys);
     }
+
+    // Invalidate dashboard metrics due to lucroCessante and NoShow counts changing
+    await redisClient.del(`dashboard:${userId}`);
   }
 }
 

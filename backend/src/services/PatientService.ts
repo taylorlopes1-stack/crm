@@ -81,6 +81,9 @@ export class PatientService {
     if (keys.length > 0) {
       await redisClient.del(...keys);
     }
+    
+    // Invalidate dashboard metrics as funnel/counts may have changed
+    await redisClient.del(`dashboard:${userId}`);
   }
 }
 
