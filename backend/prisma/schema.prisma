@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STRATEGIST
+  OPERATIONAL
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+model User {
+  id                 String             @id @default(uuid())
+  email              String             @unique
+  name               String
+  passwordHash       String? // Null if SSO
+  googleId           String?            @unique
+  appleId            String?            @unique
+  role               Role               @default(OPERATIONAL)
+  twoFactorSecret    String?
+  isTwoFactorEnabled Boolean            @default(false)
+  subscriptionStatus SubscriptionStatus @default(ACTIVE)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  patients  Patient[]
+  auditLogs AuditLog[]
+}
+
+enum LeadStatus {
+  NEW
+  QUALIFYING
+  SCHEDULED
+  NO_SHOW
+  WON
+  LOST
+}
+
+model Patient {
+  id               String     @id @default(uuid())
+  userId           String
+  name             String
+  phone            String?
+  email            String?
+  status           LeadStatus @default(NEW)
+  potentialTicket  Decimal?   @db.Decimal(10, 2)
+  consentAccepted  Boolean    @default(false) // LGPD
+  lastStatusUpdate DateTime   @default(now())
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id])
+  appointments Appointment[]
+  files        PatientFile[]
+}
+
+model Appointment {
+  id            String   @id @default(uuid())
+  patientId     String
+  scheduledAt   DateTime
+  isNoShow      Boolean  @default(false)
+  lucroCessante Decimal? @db.Decimal(10, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+model AuditLog {
+  id                    String   @id @default(uuid())
+  userId                String
+  action                String
+  entityId              String?
+  entityType            String?
+  details               Json?
+  performedByConsultant Boolean  @default(false) // Impersonation Tag
+  createdAt             DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model PatientFile {
+  id         String   @id @default(uuid())
+  patientId  String
+  fileKey    String
+  fileName   String
+  fileType   String
+  uploadedAt DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
